@@ -30,6 +30,7 @@ test('counts eligible native catalog members and buckets each latest update in l
   const result = workspaceActivity(list, workspaces, statuses, noon(3));
   assert.equal(result.phase, 'ready');
   assert.equal(result.workspaceName, '码头');
+  assert.equal(result.activeSessionId, 'blank');
   assert.equal(result.total, 4);
   assert.equal(result.running, 2);
   assert.equal(result.today, 1);
@@ -40,6 +41,21 @@ test('counts eligible native catalog members and buckets each latest update in l
   const nextDay = workspaceActivity(list, workspaces, statuses, noon(4, 0));
   assert.equal(nextDay.today, 0);
   assert.equal(nextDay.days[5].count, 1);
+});
+
+test('visit candidates must be openable, and only observed failures get an error flag', () => {
+  const { list, workspaces } = fixtures();
+  const statuses = new Map([
+    ['today', { completionUnread: true }],
+    ['previous', { completionUnread: true, completionFailed: true }],
+  ]);
+  const activity = id => workspaceActivity(list, workspaces, statuses, noon(3), id);
+  list.byId.blank.blank = true;
+  for (const id of ['archived', 'blank', 'agent', 'retained']) assert.equal(activity(id).activeSessionId, undefined);
+  const { sessions, activeSessionId } = activity('fork');
+  assert.equal(activeSessionId, 'fork');
+  assert.equal(sessions.find(row => row.id === 'today').unread, true);
+  assert.deepEqual(sessions.filter(row => row.failed).map(row => row.id), ['previous']);
 });
 
 test('tracks the selected group and distinguishes pending data, missing providers and a real empty group', () => {

@@ -74,6 +74,27 @@ function contrastRatio(foreground, background) {
   return (values[0] + 0.05) / (values[1] + 0.05)
 }
 
+test('disabled filter text uses the full muted ink contrast in both themes', () => {
+  const { window } = new JSDOM('<div class="aw-station"><button class="aw-scope" disabled>草稿 0</button></div>')
+  const { document } = window
+  const sheet = document.createElement('style')
+  const css = name => readFileSync(new URL('../src/' + name + '.css', import.meta.url), 'utf8')
+  // jsdom lacks container queries. Only the base disabled style is needed here.
+  sheet.textContent = css('tokens') + css('station').split('@container')[0].replace(/@import[^;]+;/g, '')
+  document.head.append(sheet)
+  for (const dark of [false, true]) {
+    document.body.toggleAttribute('data-ds-dark-theme', dark)
+    const style = window.getComputedStyle(document.querySelector('button'))
+    const palette = window.getComputedStyle(document.body)
+    assert.equal(style.opacity, '1')
+    assert.equal(style.color, 'var(--aw-ink-3)')
+    for (const paper of ['--aw-paper', '--aw-paper-2']) {
+      assert.ok(contrastRatio(palette.getPropertyValue('--aw-ink-3'), palette.getPropertyValue(paper)) >= 4.5)
+    }
+  }
+  window.close()
+})
+
 test('mode pairs cover the macOS frame wash, native conversation accent, send button and readable surfaces', () => {
   const { window } = new JSDOM('<body/>')
   const { palette } = mountShell(window)

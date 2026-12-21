@@ -4,6 +4,7 @@ import {test} from 'node:test';
 import {JSDOM} from 'jsdom';
 import React, {act} from 'react';
 import {applyRuntime, createSessionAlerts} from '../src/runtime.js';
+import {getPrefs} from '../src/prefs.js';
 
 const h = React.createElement;
 const frameSlot = 'conversation.hero.frame';
@@ -109,7 +110,7 @@ test('the dashboard follows native workspace data while the active status stays 
     return slot('main.conversation', h('div', {'data-phase': phase},
       slot('conversation.header', h('header', {'data-window-drag': ''},
         phase === 'active' ? slot('conversation.session.header',
-          slot(utilitySlot, h(Utility, signals(props)))) : null)),
+          slot(utilitySlot, h(Utility, {...signals(props), ...props.sources}))) : null)),
       h(Content, {phase, ...props})));
   }
   const render = props => act(async () => root.render(h(React.StrictMode, null, h(Panel, props))));
@@ -191,6 +192,24 @@ test('the dashboard follows native workspace data while the active status stays 
     assert.ok(destroyed.has(receiver));
     assert.equal(current().dataset.status, 'busy');
 
+    const prefs = getPrefs(win);
+    group = {...group, items: [{...group.items[0], workspaceId: 'dock'}], archivedSessionIds: []};
+    const viewing = { phase: 'active', sessionId: 'last', sources: home.sources };
+    await render(viewing);
+    const visit = prefs.get('visit.workspace.dock');
+    assert.equal(visit.id, 'last');
+    assert.ok(visit.at > 0);
+    assert.equal(doc.body.dataset.awWorkspaceId, 'dock');
+    await render({...viewing, running: true, activity: 'tool'});
+    assert.deepEqual(prefs.get('visit.workspace.dock'), visit);
+    await render(home);
+    assert.deepEqual(prefs.get('visit.workspace.dock'), visit);
+    group = {...group, items: []};
+    await render(home);
+    assert.equal(doc.body.dataset.awWorkspaceId, undefined);
+    assert.equal(prefs.get('visit.unassigned'), undefined);
+
+    await render(active);
     await render({...home, recognized: false});
     assert.equal(current(), null);
     assert.notEqual(win.getComputedStyle(originalHome()).display, 'none');

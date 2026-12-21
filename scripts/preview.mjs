@@ -7,7 +7,7 @@ const options = { absWorkingDir: project, bundle: true, loader: { '.webp': 'data
 
 // The fixture supplies host geometry and synthetic session metadata. The tools,
 // identity, activity calculation and styles are the same modules as the plugin.
-function mountPreview({ applyTheme, createIdentityPreview, createStation, workspaceActivity, mountTypewriterPreview, attachCopyReadings, mountControls, showControls, mountChatToolsPreview, assets }, css) {
+function mountPreview({ applyTheme, createIdentityPreview, createStation, workspaceActivity, mountTypewriterPreview, attachCopyReadings, mountControls, showControls, mountChatToolsPreview, assets, getPrefs, rememberVisit, mountPalette }, css) {
   const get = id => document.getElementById(id)
   const query = selector => document.querySelector(selector)
   const theme = {
@@ -36,6 +36,12 @@ function mountPreview({ applyTheme, createIdentityPreview, createStation, worksp
     ['outline', 'notes', '本周复盘', 1, 'idle', true, '草稿包含本周完成事项、遇到的问题和下周的三个重点。'],
     ['reading-list', 'notes', '待读资料', 3, 'idle', false, '待阅读的资料按工程、设计和项目记录分类。'],
   ]
+  // Exercise the 20 + 20 + 5 page boundaries with an uneven 20-week history.
+  const topics = ['潮位复核', '航标检修', '夜班巡查', '船台调度', '靠泊登记', '气象观测']
+  for (let i = 0; i < 38; i++) {
+    const title = topics[i % topics.length] + ' · 第 ' + (38 - i) + ' 期'
+    seed.push(['log-' + i, 'lab', title, 7 + Math.floor(i / 3) * 10 + i % 2, 'idle', false, '已归入值班记录。'])
+  }
   const state = new Map()
   const drafts = new Map()
   let group = 'lab'
@@ -75,7 +81,7 @@ function mountPreview({ applyTheme, createIdentityPreview, createStation, worksp
     const statuses = new Map()
     for (const row of rows) {
       list.byId[row.id] = {...row, blank: false, retainedBy: {}, running: isRunning(row.status)}
-      statuses.set(row.id, {running: isRunning(row.status), pendingInteraction: row.status === 'waiting' ? {kind: 'question'} : undefined})
+      statuses.set(row.id, {running: isRunning(row.status), completionFailed: row.status === 'error', pendingInteraction: row.status === 'waiting' ? {kind: 'question'} : undefined})
     }
     const items = workspaces.map(space => {
       const sessionIds = rows.filter(row => row.workspace === space.workspaceId).map(row => row.id)
@@ -141,6 +147,12 @@ function mountPreview({ applyTheme, createIdentityPreview, createStation, worksp
     const home = current === null
     const row = home ? undefined : state.get(current)
     const model = activity()
+    document.body.dataset.awWorkspaceId = group
+    if (row) rememberVisit(getPrefs(window), model, current)
+    mountPalette(window).configure({
+      sessions: () => model.sessions,
+      openSession: id => { if (state.get(id)?.workspace === group) showPage(id) },
+    })
     get('workspace-picker').value = group
     get('panel').dataset.phase = home ? 'hero' : 'active'
     get('frame').dataset.contentPhase = get('panel').dataset.phase
@@ -223,6 +235,9 @@ const js = await build({
   stdin: {
     resolveDir: project,
     contents: `import {applyTheme} from './src/theme.js';
+      import {getPrefs} from './src/prefs.js';
+      import {rememberVisit} from './src/handover.js';
+      import {mountPalette} from './src/palette.js';
       import {createStation} from './src/station.js';
       import {workspaceActivity} from './src/activity.js';
       import {createIdentityPreview} from './src/identity.js';
@@ -231,7 +246,7 @@ const js = await build({
       import * as assets from './src/assets.js';
       import {mountControls, showControls} from './src/controls.js';
       import {mountChatToolsPreview} from './src/chat-tools.js';
-      (${mountPreview.toString()})({applyTheme, createIdentityPreview, createStation, workspaceActivity, mountTypewriterPreview, attachCopyReadings, mountControls, showControls, mountChatToolsPreview, assets}, ${JSON.stringify(css.outputFiles[0].text)});`,
+      (${mountPreview.toString()})({applyTheme, createIdentityPreview, createStation, workspaceActivity, mountTypewriterPreview, attachCopyReadings, mountControls, showControls, mountChatToolsPreview, assets, getPrefs, rememberVisit, mountPalette}, ${JSON.stringify(css.outputFiles[0].text)});`,
   },
   format: 'iife',
 })

@@ -2,6 +2,7 @@ import { createReminders } from './companion.js';
 import { getPrefs } from './prefs.js';
 import { workspaceActivity, workspaceRows } from './activity.js';
 import { mountPalette } from './palette.js';
+import { rememberVisit } from './handover.js';
 
 const FRAME = 'conversation.hero.frame';
 const UTILITIES = 'conversation.session.header.utilities';
@@ -185,6 +186,11 @@ export function applyRuntime(ctx, React, win, stationFactory, config = {}) {
 
   const snapshot = value => value;
   const absent = () => undefined;
+  function setWorkspace(activity) {
+    const data = win.document.body.dataset;
+    if (activity?.workspaceId) data.awWorkspaceId = String(activity.workspaceId);
+    else delete data.awWorkspaceId;
+  }
 
   function Home({ useSessions, useWorkspaces, useSessionStatus }) {
     const marker = React.useRef(null);
@@ -220,7 +226,7 @@ export function applyRuntime(ctx, React, win, stationFactory, config = {}) {
     React.useLayoutEffect(() => {
       latest.current = activity;
       if (active) {
-        if (activity?.workspaceId) win.document.body.dataset.awWorkspaceId = String(activity.workspaceId);
+        setWorkspace(activity);
         mounted.current?.station.update({ expanded: true, status: 'idle', activity });
         mountPalette(win).configure({
           sessions: () => latest.current?.sessions ?? [],
@@ -268,6 +274,12 @@ export function applyRuntime(ctx, React, win, stationFactory, config = {}) {
     const workspace = React.useMemo(() => workspaceActivity(catalog, workspaces, statuses, Date.now(), sessionId),
       [catalog, workspaces, statuses, sessionId]);
     const row = catalog?.byId?.[sessionId];
+    const selected = workspace.activeSessionId === sessionId;
+    React.useEffect(() => {
+      // Only an actual main header visit counts. Streaming status changes
+      // and background catalogue updates must never move the bookmark.
+      if (active && mounted.current && selected) rememberVisit(prefs, workspace, sessionId);
+    }, [selected, workspace.workspaceId, sessionId]);
     const title = row?.title || row?.displayTitle;
     const latest = React.useRef(null);
     const activity = useChat(selectActivity) ?? 'busy';
@@ -297,7 +309,7 @@ export function applyRuntime(ctx, React, win, stationFactory, config = {}) {
     }, []);
     React.useLayoutEffect(() => {
       latest.current = workspace;
-      if (active && workspace?.workspaceId) win.document.body.dataset.awWorkspaceId = String(workspace.workspaceId);
+      if (active && mounted.current) setWorkspace(workspace);
       if (active) alertOwner.current?.update(status, title);
       if (active) mounted.current?.station.update({
         expanded: false, status, activity: workspace, sessionId, sessionTitle: title,

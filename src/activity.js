@@ -53,9 +53,12 @@ export function workspaceActivity(list, workspaces, statuses, now, sessionId) {
     sessions.push({
       id, title: row.title?.trim() || '未命名会话', updatedAt, pinned: pinned.has(id),
       running: active, waiting: Boolean(status?.pendingInteraction),
+      ...(status?.completionFailed ? { failed: true } : status?.completionUnread ? { unread: true } : {}),
     });
   }
   sessions.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
   const workspaceName = owner?.title === 'default-workspace' ? '默认工作区' : owner?.title || '未分组';
-  return { phase: 'ready', workspaceId: owner?.workspaceId ?? (owner ? workspaceName : null), workspaceName, total: sessions.length, today: days[6].count, running, days, heatmap, sessions };
+  const activeSessionId = rows.some(row => row.id === current.id) ? current.id : undefined;
+  return { phase: 'ready', workspaceId: owner ? owner.workspaceId : null, activeSessionId,
+    workspaceName, total: sessions.length, today: days[6].count, running, days, heatmap, sessions };
 }

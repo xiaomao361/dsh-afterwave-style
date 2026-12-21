@@ -48,6 +48,13 @@ body {
   --aw-shadow-pop: 0 2px 6px rgb(31 29 26 / 8%), 0 18px 40px -16px rgb(31 29 26 / 34%);
   --aw-hazard: repeating-linear-gradient(-45deg, var(--aw-wait-line) 0 4px, transparent 4px 8px);
   --aw-ease: cubic-bezier(.2, .7, .2, 1);
+  --aw-glint: rgb(255 255 255 / 68%);
+  --aw-groove: rgb(67 49 24 / 13%);
+  /* One small, monochrome tile shared by both paper stocks. */
+  --aw-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='144' height='144'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.055'/%3E%3C/svg%3E");
+  --aw-relief: inset 0 1px var(--aw-glint), 0 1px 1px var(--aw-groove);
+  --aw-recess: inset 0 1px 3px var(--aw-groove), 0 1px var(--aw-glint);
+  --aw-lens: radial-gradient(circle at 32% 24%, #ffffffba, transparent 38%), linear-gradient(#0002, transparent);
 }
 
 body[data-ds-dark-theme] {
@@ -84,6 +91,8 @@ body[data-ds-dark-theme] {
   --aw-heat-2: #7a5c2a;
   --aw-heat-3: #b98a3e;
   --aw-heat-4: #f0c070;
+  --aw-glint: rgb(255 255 255 / 9%);
+  --aw-groove: rgb(0 0 0 / 44%);
 
   --aw-shadow-1: 0 1px 2px rgb(0 0 0 / 30%);
   --aw-shadow-2: 0 1px 2px rgb(0 0 0 / 28%), 0 12px 30px -14px rgb(0 0 0 / 62%);

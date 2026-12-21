@@ -22,8 +22,8 @@ html[data-aw-glass="on"] .aw-controls {
 .aw-controls-head { margin-bottom:5px; padding-bottom:8px; border-bottom:1px solid var(--aw-line); }
 .aw-controls-head h2 { margin:0; font-size:15px; font-weight:650; color:var(--aw-ink); }
 .aw-controls button { cursor:pointer; color:var(--aw-ink-2); background:transparent; font:inherit; }
-.aw-controls button:hover { color:var(--aw-ink); background:var(--aw-hover); }
-.aw-controls button:active { background:var(--aw-press); }
+.aw-controls button:enabled:hover { color:var(--aw-ink); background:var(--aw-hover); }
+.aw-controls button:enabled:active { background:var(--aw-press); }
 .aw-controls .aw-ctrl-close { font:18px/1 var(--aw-font-ui); width:26px; height:26px; border:0; border-radius:var(--aw-radius-sm); }
 .aw-controls .aw-ctrl-reset-dock {
   display: block; margin: -2px 0 6px; padding: 2px 8px; font-size: 12px;
@@ -40,8 +40,7 @@ html[data-aw-glass="on"] .aw-controls {
 .aw-ctrl-opacity output { font:500 12px/1.3 var(--aw-font-mono); font-variant-numeric:tabular-nums; color:var(--aw-ink-3); }
 .aw-ctrl-art { display:flex; flex-wrap:wrap; gap:7px; }
 .aw-ctrl-art button { border:1px solid var(--aw-line-2); border-radius:var(--aw-radius-sm); padding:4px 10px; }
-.aw-controls button:disabled { opacity:.5; cursor:default; }
-.aw-controls button:disabled:hover { background:transparent; color:var(--aw-ink-2); }
+.aw-controls button:disabled { color: var(--aw-ink-3); opacity: 1; cursor: default; }
 .aw-controls :focus-visible { outline:2px solid var(--aw-signal); outline-offset:2px; }
 .aw-controls-note { margin:8px 0 0; color:var(--aw-ink-3); font-size:12px; }
 .aw-controls-note:empty { display:none; }

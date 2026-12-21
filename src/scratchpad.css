@@ -109,7 +109,7 @@ body[data-ds-dark-theme] :is(.aw-scratchpad, .aw-sp-sheet)[data-color='rust'] {
   color: var(--aw-ink-2);
   cursor: pointer;
 }
-.aw-sp-icon-btn:disabled { opacity: .38; cursor: default; }
+.aw-sp-icon-btn:disabled { color: var(--aw-ink-3); opacity: 1; cursor: default; }
 .aw-sp-icon-btn:enabled:hover, .aw-sp-close:hover {
   background: var(--aw-hover);
   color: var(--aw-ink);
@@ -203,7 +203,7 @@ body[data-ds-dark-theme] :is(.aw-scratchpad, .aw-sp-sheet)[data-color='rust'] {
   font: 550 11.5px/1.35 var(--aw-font-ui);
   cursor: pointer;
 }
-.aw-sp-btn:disabled { opacity: .42; cursor: default; }
+.aw-sp-btn:disabled { color: var(--aw-ink-3); opacity: 1; cursor: default; }
 .aw-sp-btn:enabled:hover { background: var(--aw-hover); color: var(--aw-ink); border-color: var(--aw-line-2); }
 .aw-sp-btn:enabled:active { background: var(--aw-press); }
 .aw-sp-danger { margin-inline-start: auto; color: var(--aw-err); border-color: color-mix(in srgb, var(--aw-err) 38%, transparent); }

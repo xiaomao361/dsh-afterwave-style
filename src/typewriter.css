@@ -18,12 +18,12 @@
   color: var(--aw-ink-2);
   cursor: pointer;
 }
-.aw-tw-launch:hover, .aw-tw-launch[aria-expanded="true"] {
+.aw-tw-launch:enabled:hover, .aw-tw-launch[aria-expanded="true"] {
   background: var(--aw-hover);
   border-color: var(--aw-line-2);
   color: var(--aw-signal);
 }
-.aw-tw-launch:disabled { opacity: .48; cursor: default; }
+.aw-tw-launch:disabled { color: var(--aw-ink-3); opacity: 1; cursor: default; }
 .aw-tw-launch:focus-visible, .aw-tw-panel :focus-visible {
   outline: 2px solid var(--aw-signal);
   outline-offset: 2px;
@@ -344,7 +344,7 @@
   border-color: var(--aw-signal);
   box-shadow: 0 0 0 3px var(--aw-signal-soft);
 }
-.aw-tw-save:disabled { opacity: .45; cursor: default; }
+.aw-tw-panel .aw-tw-save:disabled { background: var(--aw-paper-2); border-color: var(--aw-line-2); color: var(--aw-ink-3); opacity: 1; cursor: default; }
 .aw-tw-note:not(:empty) { font-size: 12px; margin-top: 8px; color: var(--aw-ink-2); }
 
 @container (max-width: 480px) {

@@ -1,6 +1,6 @@
 import { playMechanicalClick } from './sound.js'
 import { toggleScratchpad } from './scratchpad.js'
-import { showPalette } from './palette.js'
+import { paletteShortcut, showPalette } from './palette.js'
 import { getDockTimer } from './timer.js'
 import { icon } from './icons.js'
 
@@ -227,7 +227,7 @@ function createDockMenu(doc, dock, sticker, actions, position, signal) {
   const buttons = new Map()
   for (const [id, label, iconName] of [
     ['waiting', '待审批会话', 'jump'], ['quip', '换一句台词', 'spark'],
-    ['scratchpad', '堆叠便签', 'notes'], ['timer', '值班番茄钟', 'timer'], ['palette', '指令台 Ctrl+K', 'command'],
+    ['scratchpad', '堆叠便签', 'notes'], ['timer', '值班番茄钟', 'timer'], ['palette', '指令台 ' + paletteShortcut(doc.defaultView), 'command'],
     ['settings', '工装设置', 'wrench'], ['reset', '复位位置', 'reset'], ['hide', '收起挂件', 'minus'],
   ]) {
     const item = control(doc, 'aw-dock-menu-item')

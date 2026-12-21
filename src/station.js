@@ -1,17 +1,20 @@
 import { createCompanion, createReminders } from './companion.js'
 import { getPrefs } from './prefs.js'
 import { playMechanicalClick } from './sound.js'
-import { showPalette } from './palette.js'
+import { paletteShortcut, showPalette } from './palette.js'
 import { toggleScratchpad } from './scratchpad.js'
 import { getDockTimer, formatClock } from './timer.js'
 import { formatTokens } from './readings.js'
 import { icon } from './icons.js'
+import { draftCounts, makeHandover } from './handover.js'
+import { draftPrefix } from './drafts.js'
+import { mountWatch } from './watch.js'
 
 const phases = {
   loading: '正在读取会话…', unavailable: '暂时无法读取会话', unselected: '请选择工作区',
 }
-const flagLabels = { waiting: '待处理', running: '运行中', pinned: '置顶' }
-const scopes = [['all', '全部'], ['waiting', '待处理'], ['running', '运行中'], ['pinned', '置顶']]
+const flagLabels = { waiting: '待处理', running: '运行中', pinned: '置顶', failed: '执行失败', unread: '未读' }
+const scopes = [['all', '全部'], ['waiting', '待处理'], ['running', '运行中'], ['pinned', '置顶'], ['draft', '草稿']]
 const number = new Intl.NumberFormat('zh-CN')
 const VISIBLE_LIMIT = 20
 const quips = ['扳手就位，今天准备修哪块代码？', '图纸铺好了，开工吧！', '螺丝都拧紧了，随时可以出航。', '别戳护目镜啦，会留指纹的！']
@@ -48,19 +51,26 @@ export function relativeTime(at, now = Date.now()) {
 
 // Waiting sessions need a decision, so they lead the full list. The rest
 // keep the catalog's recency order.
-function rank(sessions, scope) {
-  const rows = sessions.filter(row => scope === 'all' || row[scope])
-  if (scope !== 'all') return rows
-  return [...rows.filter(row => row.waiting), ...rows.filter(row => !row.waiting)]
+function rank(sessions, scope, drafts) {
+  if (scope === 'draft') return sessions.filter(row => drafts.has(row.id))
+  if (scope !== 'all') return sessions.filter(row => row[scope])
+  const priority = row => row.waiting ? 2 : row.failed && !row.running ? 1 : 0
+  return [...sessions].sort((a, b) => priority(b) - priority(a))
 }
 
-export function crewLine(activity) {
+export function crewLine(activity, drafts = 0, shift, state) {
   if (activity?.phase !== 'ready') return phases[activity?.phase] ?? phases.loading
   const waiting = activity.sessions.filter(row => row.waiting).length
-  if (waiting) return `有 ${waiting} 个会话等你确认，黄条那几条先看。`
-  if (activity.running) return `${activity.running} 个会话正在运转，我盯着呢。`
-  if (activity.today) return `今天动过 ${activity.today} 个会话，手感不错。`
-  if (activity.sessions.length) return '船坞整备完毕，接着上次的活儿？'
+  if (waiting) return `有 ${waiting} 个会话等你确认。` + (drafts ? `还有 ${drafts} 份草稿。` : '')
+  const failed = activity.sessions.filter(s => s.failed && !s.running).length
+  if (failed) return `${failed} 个会话执行失败，先看看报错吧。`
+  if (activity.running) return `${activity.running} 个会话正在运行，我盯着呢。`
+  if (drafts) return `留了 ${drafts} 份草稿，接着写吗？`
+  if (state === 'rest') return '我歇一会儿，有事叫我。'
+  if (shift === 'morning') return '早呀，咖啡和图纸都备好了。'
+  if (shift === 'night') return '灯给你留着，别忘了交班。'
+  if (activity.today) return `今天有 ${activity.today} 个会话更新了。`
+  if (activity.sessions.length) return '接着上次的活儿？'
   return '船坞空着，开个新会话吧。'
 }
 
@@ -72,30 +82,31 @@ function makeOverview(doc, { onOpenSession: openSession, assets, prefs, showCont
   // Header: identity on the left, one toolbar for every workbench tool.
   const head = node(doc, 'header', 'aw-head')
   const titles = node(doc, 'div', 'aw-titles')
-  const kicker = node(doc, 'span', 'aw-kicker', 'No.04 · 船坞调度台')
+  const kicker = node(doc, 'span', 'aw-kicker', 'DOCK  04')
   kicker.setAttribute('aria-hidden', 'true')
+  const calendar = node(doc, 'span', 'aw-calendar')
   const titleRow = node(doc, 'div', 'aw-title-row')
-  const title = node(doc, 'h1', 'aw-heading', '工作区概览')
+  const title = node(doc, 'h1', 'aw-heading', '值班手册')
   const workspaceChip = node(doc, 'span', 'aw-ws-chip')
   workspaceChip.hidden = true
   titleRow.append(title, workspaceChip)
-  titles.append(kicker, titleRow)
+  titles.append(kicker, titleRow, calendar)
 
-  const isMac = /Mac|iPhone|iPad/i.test(win?.navigator?.platform || '')
-  const shortcut = isMac ? '⌘K' : 'Ctrl+K'
+  const shortcut = paletteShortcut(win)
   const toolbar = node(doc, 'div', 'aw-toolbar')
   toolbar.setAttribute('role', 'toolbar')
   toolbar.setAttribute('aria-label', '船坞工具')
   function tool(name, text, label) {
     const el = button(doc, 'aw-tool', '')
     const caption = node(doc, 'span', 'aw-tool-text', text)
-    el.append(icon(doc, name, 14), caption)
+    if (name) el.append(icon(doc, name, 14))
+    el.append(caption)
     el.title = label
     el.setAttribute('aria-label', label)
     toolbar.append(el)
     return { el, caption }
   }
-  const palette = tool('command', shortcut, `打开指令台（${shortcut}）`)
+  const palette = tool(null, shortcut, `打开指令台（${shortcut}）`)
   palette.caption.classList.add('aw-kbd')
   palette.el.addEventListener('click', () => showPalette(win, palette.el))
   const pad = tool('notes', '便签', '打开堆叠便签')
@@ -120,6 +131,7 @@ function makeOverview(doc, { onOpenSession: openSession, assets, prefs, showCont
   // Work orders: an always-visible filter over the workspace index.
   const body = node(doc, 'div', 'aw-body')
   const orders = node(doc, 'div', 'aw-orders')
+  const handover = makeHandover(doc, prefs, openSession && open)
   const filterRow = node(doc, 'div', 'aw-filter')
   const queryWrap = node(doc, 'label', 'aw-query-wrap')
   const query = node(doc, 'input', 'aw-query')
@@ -150,7 +162,15 @@ function makeOverview(doc, { onOpenSession: openSession, assets, prefs, showCont
   list.setAttribute('aria-label', '会话列表')
   const notice = node(doc, 'p', 'aw-list-note')
   notice.setAttribute('role', 'status')
-  orders.append(filterRow, list, notice)
+  const more = button(doc, 'aw-show-more', '')
+  let limit = VISIBLE_LIMIT
+  more.addEventListener('click', () => {
+    const next = list.children.length
+    limit += VISIBLE_LIMIT
+    renderList()
+    focusRow(next)
+  })
+  orders.append(handover.element, filterRow, list, notice, more)
 
   // Crew corner: the mascot carries the workspace summary in words.
   const crew = node(doc, 'aside', 'aw-crew')
@@ -176,8 +196,14 @@ function makeOverview(doc, { onOpenSession: openSession, assets, prefs, showCont
 
   // Logbook: the activity heatmap spans the bottom edge.
   const figure = node(doc, 'figure', 'aw-trend')
-  const trendHead = node(doc, 'div', 'aw-trend-head')
-  const trendTitle = node(doc, 'figcaption', 'aw-trend-title', '航行日志 · 会话更新 · 近 20 周')
+  const toggle = button(doc, 'aw-log-toggle', '')
+  const week = node(doc, 'span', 'aw-week')
+  const weekSummary = node(doc, 'span', 'aw-week-summary')
+  week.setAttribute('aria-hidden', 'true')
+  const bars = Array.from({ length: 7 }, () => week.appendChild(node(doc, 'i', '')))
+  const trendHead = node(doc, 'figcaption', 'aw-trend-head')
+  const trendTitle = node(doc, 'span', 'aw-trend-title')
+  toggle.append(icon(doc, 'notes'), node(doc, 'strong', '', '航行日志'), week, weekSummary, trendTitle, icon(doc, 'chevron'))
   const modeSwitch = node(doc, 'div', 'aw-trend-modes')
   modeSwitch.setAttribute('role', 'group')
   modeSwitch.setAttribute('aria-label', '热力图视图')
@@ -200,11 +226,11 @@ function makeOverview(doc, { onOpenSession: openSession, assets, prefs, showCont
     modeSwitch.append(btn)
     return [mode, btn]
   })
-  trendHead.append(trendTitle, modeSwitch)
+  trendHead.append(toggle, modeSwitch)
   const heatBody = node(doc, 'div', 'aw-heat-body')
   const weekdays = node(doc, 'div', 'aw-heat-axis')
   weekdays.setAttribute('aria-hidden', 'true')
-  for (const label of ['一', '', '三', '', '五', '', '日']) weekdays.append(node(doc, 'span', '', label))
+  const axis = Array.from({ length: 7 }, () => weekdays.appendChild(node(doc, 'span', '')))
   const heatmapGrid = node(doc, 'ol', 'aw-heatmap')
   const cells = Array.from({ length: 140 }, (_, idx) => {
     const cell = node(doc, 'li', idx >= 133 ? 'aw-heat-cell aw-column' : 'aw-heat-cell')
@@ -215,9 +241,6 @@ function makeOverview(doc, { onOpenSession: openSession, assets, prefs, showCont
   heatBody.append(weekdays, heatmapGrid)
   const heatFoot = node(doc, 'div', 'aw-heat-foot')
   const heatSummary = node(doc, 'span', 'aw-heat-summary', '')
-  const heatTip = node(doc, 'div', 'aw-heat-tip')
-  heatTip.hidden = true
-  heatTip.setAttribute('aria-hidden', 'true')
   const legend = node(doc, 'div', 'aw-heat-legend')
   legend.setAttribute('aria-hidden', 'true')
   legend.append(node(doc, 'span', '', '少'))
@@ -228,34 +251,33 @@ function makeOverview(doc, { onOpenSession: openSession, assets, prefs, showCont
   }
   legend.append(node(doc, 'span', '', '多'))
   heatFoot.append(heatSummary, legend)
-  figure.append(trendHead, heatBody, heatFoot, heatTip)
-  let defaultSummary = ''
-  for (const cell of cells) {
-    cell.addEventListener('pointerenter', () => {
-      const text = cell.dataset.tip || cell.title
-      if (!text) return
-      heatSummary.textContent = text
-      heatTip.textContent = text
-      heatTip.hidden = false
-      const figRect = figure.getBoundingClientRect()
-      const cellRect = cell.getBoundingClientRect()
-      if (figRect.width > 0 && cellRect.width > 0) {
-        const cx = cellRect.left - figRect.left + cellRect.width / 2
-        heatTip.style.left = Math.max(8, Math.min(cx, figRect.width - 8)) + 'px'
-        heatTip.style.top = Math.max(4, cellRect.top - figRect.top - 28) + 'px'
-      }
-    })
+  const details = node(doc, 'div', 'aw-log-details')
+  details.append(heatBody, heatFoot)
+  figure.append(trendHead, details)
+  function foldLog() {
+    const expanded = prefs.get('log.expanded') === true
+    details.hidden = modeSwitch.hidden = trendTitle.hidden = !expanded
+    weekSummary.hidden = expanded
+    toggle.setAttribute('aria-expanded', String(expanded))
+    renderHeatmap()
   }
-  heatmapGrid.addEventListener('pointerleave', () => {
-    heatTip.hidden = true
-    heatSummary.textContent = defaultSummary
+  toggle.addEventListener('click', () => prefs.set('log.expanded', details.hidden))
+  let defaultSummary = ''
+  // Read out a day in the footer without covering nearby cells. Opening the
+  // log underneath a stationary pointer should leave the summary intact.
+  heatmapGrid.addEventListener('pointermove', event => {
+    const text = event.target.title
+    if (text && heatSummary.textContent !== text) heatSummary.textContent = text
   })
+  heatmapGrid.addEventListener('pointerleave', () => { heatSummary.textContent = defaultSummary })
 
   panel.append(head, body, figure)
 
   // ---- State ------------------------------------------------------------
   let current
   let workspace
+  let drafts = new Map()
+  let lastId
   let quipIndex = -1
   let quipTimer
   const ready = () => current?.phase === 'ready'
@@ -263,19 +285,23 @@ function makeOverview(doc, { onOpenSession: openSession, assets, prefs, showCont
     if (panel.isConnected && ready() && current.sessions.some(session => session.id === id)) openSession?.(id)
   }
 
-  function applyPrefs() {
-    const stored = prefs.get('portrait')
-    const local = typeof stored === 'string' && /^data:image\/(?:png|webp);base64,[A-Za-z0-9+/]+=*$/.test(stored)
-    const src = local ? stored : assets?.heroImage
-    stage.hidden = Boolean(prefs.get('focus') || !src)
-    if (src && hero.getAttribute('src') !== src) hero.src = src
-    hero.style.opacity = String((prefs.get('opacity') ?? 100) / 100)
+  function refreshSpeech(shift, state) {
+    if (!speech.dataset.quip) {
+      const message = crewLine(current, drafts.size, shift, state)
+      if (speech.textContent !== message) speech.textContent = message
+    }
   }
+  const watch = mountWatch(stage, hero, calendar, assets, prefs, refreshSpeech)
+  foldLog()
   const unsubscribe = prefs.subscribe(key => {
-    if (key === null || ['focus', 'portrait', 'opacity'].includes(key)) applyPrefs()
+    if (key === null || ['focus', 'portrait', 'opacity'].includes(key)) watch.update()
+    if (key === null || key === 'log.expanded') foldLog()
+    if (key === null || key === handover.key) handover.refreshNote()
+    if (key === null) drafts.clear()
+    else if (key.startsWith(draftPrefix)) drafts.delete(key.slice(draftPrefix.length))
+    if (key === null || key.startsWith(draftPrefix) || key.startsWith('visit.')) refreshOrders()
     if (key === null || key === 'typing.stats' || key === 'token.stats') renderHeatmap()
   })
-  applyPrefs()
 
   stage.addEventListener('click', () => {
     quipIndex = (quipIndex + 1) % quips.length
@@ -283,11 +309,13 @@ function makeOverview(doc, { onOpenSession: openSession, assets, prefs, showCont
     speech.dataset.quip = 'true'
     win.clearTimeout(quipTimer)
     // A quip yields back to the live summary; the summary is the real content.
-    quipTimer = win.setTimeout(() => { delete speech.dataset.quip; speech.textContent = crewLine(current) }, 4000)
+    quipTimer = win.setTimeout(() => { delete speech.dataset.quip; watch.update() }, 4000)
   })
 
   function setScope(value) {
     scope = value
+    limit = VISIBLE_LIMIT
+    list.scrollTop = 0
     for (const [key, { el }] of scopeButtons) el.setAttribute('aria-pressed', String(key === scope))
     renderList()
   }
@@ -301,7 +329,11 @@ function makeOverview(doc, { onOpenSession: openSession, assets, prefs, showCont
     target.focus()
   }
 
-  query.addEventListener('input', renderList)
+  query.addEventListener('input', () => {
+    limit = VISIBLE_LIMIT
+    list.scrollTop = 0
+    renderList()
+  })
   query.addEventListener('keydown', event => {
     if (event.isComposing || event.keyCode === 229) return
     if (event.key === 'Enter') {
@@ -336,18 +368,18 @@ function makeOverview(doc, { onOpenSession: openSession, assets, prefs, showCont
   function renderList() {
     const available = ready()
     const sessions = available ? current.sessions : []
-    const latestId = sessions[0]?.id
     const now = Date.now()
     for (const [key, { el, count, label }] of scopeButtons) {
-      const n = key === 'all' ? sessions.length : sessions.filter(row => row[key]).length
+      const n = key === 'all' ? sessions.length : key === 'draft' ? drafts.size : sessions.filter(row => row[key]).length
       count.textContent = number.format(n)
       el.dataset.count = String(n)
       el.disabled = !available || (key !== 'all' && !n && scope !== key)
       el.setAttribute('aria-label', `${label}，${n} 个`)
+      if (key === 'draft') el.title = `本区暂存 ${n} 份草稿，共 ${number.format([...drafts.values()].reduce((sum, size) => sum + size, 0))} 字`
     }
     const term = query.value.trim().toLocaleLowerCase()
-    const matches = rank(sessions, scope).filter(row => row.title.toLocaleLowerCase().includes(term))
-    const shown = matches.slice(0, VISIBLE_LIMIT)
+    const matches = rank(sessions, scope, drafts).filter(row => row.title.toLocaleLowerCase().includes(term))
+    const shown = matches.slice(0, limit)
     const old = new Map([...list.children].map(el => [el.dataset.id, el]))
     const focusedId = list.contains(doc.activeElement) ? doc.activeElement.dataset.id : undefined
     for (const [index, session] of shown.entries()) {
@@ -361,29 +393,37 @@ function makeOverview(doc, { onOpenSession: openSession, assets, prefs, showCont
         row.dataset.id = id
         row.addEventListener('click', () => open(session.id))
         row.append(node(doc, 'span', 'aw-row-lamp'), node(doc, 'span', 'aw-row-title'),
-          node(doc, 'span', 'aw-row-flag'), node(doc, 'span', 'aw-row-time'))
+          node(doc, 'span', 'aw-row-draft'), node(doc, 'span', 'aw-row-flag'), node(doc, 'span', 'aw-row-time'))
         item.append(row)
       }
       const row = item.firstElementChild
-      const [, name, flagEl, timeEl] = row.children
-      const flag = session.waiting ? 'waiting' : session.running ? 'running' : session.pinned ? 'pinned' : ''
+      const [, name, draftEl, flagEl, timeEl] = row.children
+      const flag = session.waiting ? 'waiting' : session.running ? 'running' : session.failed ? 'failed'
+        : session.unread ? 'unread' : session.pinned ? 'pinned' : ''
+      const size = drafts.get(session.id)
+      draftEl.hidden = !size
+      draftEl.textContent = size ? `草稿 ${number.format(size)} 字` : ''
       row.dataset.flag = flag
       name.textContent = session.title
       name.title = session.title
       flagEl.dataset.flag = flag
       flagEl.textContent = flagLabels[flag] ?? ''
       flagEl.hidden = !flag
-      const when = id === String(latestId) ? '上次' : relativeTime(session.updatedAt, now)
+      const when = relativeTime(session.updatedAt, now)
       timeEl.textContent = when
-      timeEl.dataset.latest = String(id === String(latestId))
-      row.setAttribute('aria-label', [session.title, flagLabels[flag], when].filter(Boolean).join('，'))
+      timeEl.dataset.latest = String(session.id === lastId)
+      row.disabled = !openSession
+      row.setAttribute('aria-label', [session.title, draftEl.textContent, flagLabels[flag], when].filter(Boolean).join('，'))
       row.tabIndex = -1
       if (item !== list.children[index]) list.insertBefore(item, list.children[index] ?? null)
     }
     for (const item of old.values()) item.remove()
     const first = list.querySelector('.aw-row')
-    const keep = focusedId && list.querySelector(`.aw-row[data-id="${CSS.escape?.(focusedId) ?? focusedId}"]`)
-    if (keep) keep.tabIndex = 0
+    const keep = focusedId && rows().find(row => row.dataset.id === focusedId)
+    if (keep) {
+      keep.tabIndex = 0
+      if (doc.activeElement === doc.body) keep.focus({ preventScroll: true })
+    }
     else if (first) first.tabIndex = 0
     if (focusedId && !keep && doc.activeElement === doc.body) query.focus()
 
@@ -391,12 +431,21 @@ function makeOverview(doc, { onOpenSession: openSession, assets, prefs, showCont
     if (!available) text = phases[current?.phase] ?? phases.loading
     else if (!sessions.length) text = '暂无历史会话'
     else if (!matches.length) text = term ? '没有匹配的会话' : `没有${scopeButtons.get(scope).label}的会话`
-    else if (matches.length > shown.length) text = `已显示前 ${VISIBLE_LIMIT} 条，输入标题缩小范围`
+    const remaining = matches.length - shown.length
+    more.hidden = !remaining
+    more.textContent = remaining ? `再显示 ${Math.min(VISIBLE_LIMIT, remaining)} 条（还有 ${number.format(remaining)} 条）` : ''
     notice.textContent = text
     notice.hidden = !text
-    notice.dataset.kind = !available ? 'phase' : !sessions.length ? 'empty' : !matches.length ? 'none' : 'more'
+    notice.dataset.kind = !available ? 'phase' : !sessions.length ? 'empty' : 'none'
     list.hidden = !shown.length
     query.disabled = !available || !sessions.length || !openSession
+  }
+
+  function refreshOrders() {
+    lastId = handover.update(current)
+    drafts = draftCounts(prefs, ready() ? current.sessions : [], drafts)
+    watch.update(current)
+    renderList()
   }
 
   function heatLevel(count, peak) {
@@ -419,46 +468,61 @@ function makeOverview(doc, { onOpenSession: openSession, assets, prefs, showCont
 
   function renderHeatmap() {
     const available = ready()
+    const days = available && current.days?.length === 7 ? current.days : null
+    week.hidden = !days || !details.hidden
+    weekSummary.textContent = days
+      ? `近 7 天更新 ${number.format(days.reduce((sum, day) => sum + day.count, 0))} 个会话`
+      : '数据未就绪'
+    if (days && details.hidden) {
+      const max = Math.max(1, ...days.map(day => day.count))
+      bars.forEach((bar, i) => { bar.style.height = 2 + Math.round(12 * days[i].count / max) + 'px' })
+    }
+    if (details.hidden) return
     const typingRaw = prefs.get('typing.stats')
     const globalDays = typingRaw && typeof typingRaw === 'object' && typingRaw.days ? typingRaw.days : {}
     const totalGlobal = typingRaw && Number.isFinite(typingRaw.total) ? typingRaw.total : 0
     const wsKey = current?.workspaceId ? String(current.workspaceId) : 'default'
     const wsEntry = typingRaw && typeof typingRaw === 'object' && typingRaw.workspaces ? typingRaw.workspaces[wsKey] : null
-    const wsDays = wsEntry && typeof wsEntry.days === 'object' ? wsEntry.days : {}
+    const wsDays = wsEntry?.days ?? {}
     const totalWs = wsEntry && Number.isFinite(wsEntry.total) ? wsEntry.total : 0
 
     const tokenRaw = prefs.get('token.stats')
     const tokenGlobalDays = tokenRaw && typeof tokenRaw === 'object' && tokenRaw.days ? tokenRaw.days : {}
     const tokenGlobalTotal = tokenRaw && Number.isFinite(tokenRaw.total) ? tokenRaw.total : 0
     const tokenWsEntry = tokenRaw && typeof tokenRaw === 'object' && tokenRaw.workspaces ? tokenRaw.workspaces[wsKey] : null
-    const tokenWsDays = tokenWsEntry && typeof tokenWsEntry.days === 'object' ? tokenWsEntry.days : {}
+    const tokenWsDays = tokenWsEntry?.days ?? {}
     const tokenWsTotal = tokenWsEntry && Number.isFinite(tokenWsEntry.total) ? tokenWsEntry.total : 0
 
     const base = () => available && current.heatmap?.length === 140 ? current.heatmap : buildFallbackDates()
     let series
     if (heatMode === 'typing-ws') {
-      trendTitle.textContent = '航行日志 · 本区打字 · 近 20 周'
+      trendTitle.textContent = '本区打字 · 近 20 周'
       defaultSummary = `本区累计 ${number.format(totalWs)} 字`
       series = base().map(item => ({ date: item.date, count: Number(wsDays[item.date] || 0) }))
     } else if (heatMode === 'typing-all') {
-      trendTitle.textContent = '航行日志 · 全局打字 · 近 20 周'
+      trendTitle.textContent = '全局打字 · 近 20 周'
       defaultSummary = `全船坞累计 ${number.format(totalGlobal)} 字`
       series = base().map(item => ({ date: item.date, count: Number(globalDays[item.date] || 0) }))
     } else if (heatMode === 'tokens') {
-      trendTitle.textContent = '航行日志 · Token 消耗 · 近 20 周'
+      trendTitle.textContent = 'Token 消耗 · 近 20 周'
       defaultSummary = tokenGlobalTotal ? `已记录累计 ${formatTokens(tokenGlobalTotal)} tok（本区 ${formatTokens(tokenWsTotal)}）` : '暂未记录到新增 Token 消耗'
       series = base().map(item => ({ date: item.date, count: Number(tokenGlobalDays[item.date] || 0) }))
     } else {
-      trendTitle.textContent = '航行日志 · 会话最近更新时间分布 · 近 20 周'
-      const activeDays = available && current.heatmap ? current.heatmap.filter(d => d.count > 0).length : 0
+      trendTitle.textContent = '会话最近更新时间分布 · 近 20 周'
+      const activeDays = available ? (current.heatmap ?? current.days ?? []).filter(d => d.count > 0).length : 0
       defaultSummary = available
-        ? (tokenWsTotal ? `近 20 周活跃 ${activeDays} 天 · 本区已记录 ${formatTokens(tokenWsTotal)} tok` : `近 20 周活跃 ${activeDays} 天`)
+        ? `最近更新分布在 ${activeDays} 天` + (tokenWsTotal ? ` · 本区已记录 ${formatTokens(tokenWsTotal)} tok` : '')
         : '数据未就绪'
       if (available && current.heatmap?.length === 140) series = current.heatmap
       else if (available && current.days?.length === 7) series = [...Array.from({ length: 133 }, () => null), ...current.days]
       else series = Array.from({ length: 140 }, () => null)
     }
-    if (heatTip.hidden) heatSummary.textContent = defaultSummary
+    heatSummary.textContent = defaultSummary
+    // A rolling 140-day window need not start on a Monday.
+    axis.forEach((label, i) => {
+      const day = series[i + 133]?.date
+      label.textContent = day && i % 2 === 0 ? '日一二三四五六'[new Date(day + 'T12:00:00').getDay()] ?? '' : ''
+    })
 
     const peak = Math.max(1, ...series.map(d => d?.count || 0))
     for (let i = 0; i < cells.length; i++) {
@@ -467,7 +531,6 @@ function makeOverview(doc, { onOpenSession: openSession, assets, prefs, showCont
       if (!day) {
         cell.dataset.level = '0'
         cell.title = '数据未就绪'
-        cell.dataset.tip = '数据未就绪'
         cell.setAttribute('aria-label', '数据未就绪')
         cell.toggleAttribute('data-empty', true)
         continue
@@ -475,7 +538,7 @@ function makeOverview(doc, { onOpenSession: openSession, assets, prefs, showCont
       cell.dataset.level = heatLevel(day.count, peak)
       const tokCount = heatMode === 'typing-all' || heatMode === 'tokens'
         ? Number(tokenGlobalDays[day.date] || 0)
-        : Number(tokenWsDays[day.date] || tokenGlobalDays[day.date] || 0)
+        : Number(tokenWsDays[day.date] || 0)
       const tokLabel = tokCount > 0 ? `${formatTokens(tokCount)} tok` : '暂无 Token 记录'
       const desc = heatMode === 'tokens'
         ? `${day.date} · 消耗 ${tokLabel}`
@@ -483,19 +546,22 @@ function makeOverview(doc, { onOpenSession: openSession, assets, prefs, showCont
           ? `${day.date}，${day.count} 个会话最后更新 · ${tokLabel}`
           : `${day.date}，输入 ${number.format(day.count)} 字 · ${tokLabel}`
       cell.title = desc
-      cell.dataset.tip = desc
       cell.setAttribute('aria-label', desc)
       cell.toggleAttribute('data-empty', !day.count)
     }
   }
 
   function update(activity) {
-    const workspaceId = activity?.workspaceId ?? activity?.workspaceName
+    const workspaceId = activity?.workspaceId === undefined ? activity?.workspaceName : activity.workspaceId
     const changedWorkspace = workspace !== workspaceId
     current = activity
     workspace = workspaceId
     const available = ready()
     if (changedWorkspace || !available || !activity.sessions.length) {
+      limit = VISIBLE_LIMIT
+      win.clearTimeout(quipTimer)
+      delete speech.dataset.quip
+      list.scrollTop = 0
       query.value = ''
       scope = 'all'
       for (const [key, { el }] of scopeButtons) el.setAttribute('aria-pressed', String(key === 'all'))
@@ -514,14 +580,13 @@ function makeOverview(doc, { onOpenSession: openSession, assets, prefs, showCont
     values[2].parentElement.dataset.active = String(available && activity.running > 0)
     const waiting = available ? activity.sessions.filter(row => row.waiting).length : 0
     panel.dataset.attention = String(waiting > 0)
-    if (!speech.dataset.quip) speech.textContent = crewLine(activity)
-    renderList()
+    refreshOrders()
     renderHeatmap()
   }
 
   return {
     panel, update,
-    destroy() { unsubscribe(); stopTimerSub(); win.clearTimeout(quipTimer); panel.remove() },
+    destroy() { unsubscribe(); stopTimerSub(); watch.destroy(); win.clearTimeout(quipTimer); panel.remove() },
   }
 }
 

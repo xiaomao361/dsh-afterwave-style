@@ -32,7 +32,7 @@
   font: inherit;
 }
 .aw-chat-nav button { width: 26px; height: 29px; border-radius: 999px; font: 16px/1 var(--aw-font-ui); }
-.aw-chat-nav button:disabled { color: var(--aw-ink-3); opacity: .4; cursor: default; }
+.aw-chat-nav button:disabled { color: var(--aw-ink-3); opacity: 1; cursor: default; }
 .aw-export, .aw-chat-nav-compact { position: relative; }
 .aw-export { display: inline-flex; }
 .aw-export .aw-export-trigger, .aw-chat-nav-compact { width: 30px; height: 30px; border-radius: var(--aw-radius-sm); }

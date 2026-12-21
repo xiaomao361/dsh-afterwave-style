@@ -46,11 +46,16 @@
 }
 .aw-monitor-label { font-weight: 550; }
 .aw-monitor-lamp {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   flex: none;
   border-radius: 50%;
-  background: var(--aw-state-tone);
+  background: var(--aw-lens), var(--aw-state-tone);
+  box-shadow: 0 0 0 1px var(--aw-groove), 0 1px 1px var(--aw-glint);
+}
+.aw-companion[data-status='waiting'] .aw-monitor-lamp,
+.aw-companion[data-status='error'] .aw-monitor-lamp {
+  box-shadow: 0 0 0 1px var(--aw-groove), 0 0 6px color-mix(in srgb, var(--aw-state-tone) 42%, transparent);
 }
 .aw-companion[data-status='unknown'] .aw-monitor-lamp {
   border: 1px solid currentColor;
@@ -189,7 +194,7 @@
 .aw-dock-menu-item:enabled:hover span { color: var(--aw-signal); }
 .aw-dock-menu-item[data-action="waiting"]:enabled { color: var(--aw-wait); background: var(--aw-wait-soft); font-weight: 600; }
 .aw-dock-menu-item[data-action="waiting"]:enabled span { color: currentColor; }
-.aw-dock-menu-item:disabled { color: var(--aw-ink-3); opacity: .5; cursor: default; }
+.aw-dock-menu-item:disabled { color: var(--aw-ink-3); opacity: 1; cursor: default; }
 .aw-dock-tools:focus-visible, .aw-dock-menu-item:focus-visible { outline: 2px solid var(--aw-signal); outline-offset: -2px; }
 
 @media (prefers-reduced-motion: no-preference) {

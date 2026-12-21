@@ -23,7 +23,7 @@ aside, .rail, #panel { height: 100%; }
 .host-name { padding: 1px 5px; border: 1px solid currentColor; border-radius: 3px; text-transform: uppercase; font-size: 9px; font-weight: 650; letter-spacing: .09em; }
 .rail-navigation { flex: 1; min-height: 0; overflow: auto; }
 .rail nav { padding: 18px 0 20px; }
-.rail nav button, [role="group"] button { width: 100%; padding: 8px 10px; }
+.rail nav button, .rail [role="group"] button { width: 100%; padding: 8px 10px; }
 [data-sidebar-workspace-header] { padding: 15px 8px 6px; }
 .tree-folder { padding: 8px 3px 8px 9px; }
 .folder-icon {
@@ -34,9 +34,9 @@ aside, .rail, #panel { height: 100%; }
   content: ''; position: absolute; left: -1.25px; top: -4px; width: 7px; height: 3px;
   border: 1.25px solid currentColor; border-bottom: 0; border-radius: 2px 2px 0 0;
 }
-[role="group"] { margin: 8px 0 0; }
-[role="group"] button { text-align: left; font-size: 14px; padding-left: 22px; font-weight: 400; border-radius: 3px; }
-[role="group"] button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.rail [role="group"] { margin: 8px 0 0; }
+.rail [role="group"] button { text-align: left; font-size: 14px; padding-left: 22px; font-weight: 400; border-radius: 3px; }
+.rail [role="group"] button:hover { background: var(--dsw-alias-interactive-bg-hover); }
 .preview-settings { padding: 16px 7px; }
 .settings-title { margin: 0 0 9px; font-size: 13px; font-weight: 650; }
 .preview-settings label { display: flex; align-items: center; justify-content: space-between; font-size: 12px; gap: 6px; margin-top: 4px; }
@@ -79,9 +79,9 @@ aside, .rail, #panel { height: 100%; }
   .host-name, [data-sidebar-workspace-header], .tree-folder > .folder-icon { display: none; }
   .settings-title { font-size: 10px; text-align: end; margin: 0 0 2px; }
   .rail-navigation { display: flex; align-items: center; justify-content: center; overflow: visible; }
-  .rail nav, .tree-folder, [role="group"], .preview-settings { margin: 0; padding: 0; }
+  .rail nav, .tree-folder, .rail [role="group"], .preview-settings { margin: 0; padding: 0; }
   .tree-folder { font-size: 0; }
-  .rail nav button, [role="group"] button { white-space: nowrap; font-size: 12px; padding: 5px 6px; }
+  .rail nav button, .rail [role="group"] button { white-space: nowrap; font-size: 12px; padding: 5px 6px; }
   .preview-settings label { margin: 0; font-size: 0; }
   .preview-settings select { font-size: 11px; padding: 3px; }
   #task-label { padding-top: 3px; }

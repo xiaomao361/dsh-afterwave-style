@@ -3,6 +3,10 @@ import { playMechanicalClick } from './sound.js'
 
 const instances = new WeakMap()
 
+export function paletteShortcut(win) {
+  return /Mac|iPhone|iPad/i.test(win?.navigator?.platform || '') ? '⌘K' : 'Ctrl+K'
+}
+
 function node(doc, tag, className, text = '') {
   const el = doc.createElement(tag)
   el.className = className
@@ -25,7 +29,7 @@ export function mountPalette(win) {
   dialog.setAttribute('aria-label', '四号船坞指令台')
 
   const head = node(doc, 'div', 'aw-pal-head')
-  const badge = node(doc, 'span', 'aw-pal-badge', 'Ctrl+K')
+  const badge = node(doc, 'span', 'aw-pal-badge', paletteShortcut(win))
   const input = node(doc, 'input', 'aw-pal-input')
   input.type = 'search'
   input.autocomplete = 'off'

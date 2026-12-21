@@ -39,8 +39,8 @@
 
 /* Subtle architectural grid and hull draft ruler — quiet concrete ground. */
 .aw-paper-field {
-  --aw-grid: rgb(31 29 26 / 4.5%);
-  --aw-grid-axis: rgb(31 29 26 / 8.5%);
+  --aw-grid: rgb(31 29 26 / 3%);
+  --aw-grid-axis: rgb(31 29 26 / 6%);
   --aw-field-signal: #645e54;
   --aw-field-brass: #9a6a24;
   --aw-rail-opacity: .24;

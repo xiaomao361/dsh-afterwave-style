@@ -25,21 +25,41 @@ function fixture() {
   return { dom, doc, home, opened, station, close() { station.destroy(); dom.window.close() } }
 }
 
+test('the toolbar, palette and dock menu display one platform shortcut', () => {
+  for (const [platform, shortcut] of [['MacIntel', '⌘K'], ['Win32', 'Ctrl+K']]) {
+    const { doc, dom, home, station, close } = fixture()
+    try {
+      Object.defineProperty(dom.window.navigator, 'platform', { value: platform })
+      home(activity)
+      const button = doc.querySelector('.aw-toolbar .aw-kbd').closest('button')
+      assert.equal(button.textContent, shortcut)
+      assert.equal(button.querySelector('svg'), null)
+      assert.equal(button.getAttribute('aria-label'), '打开指令台（' + shortcut + '）')
+      button.click()
+      assert.equal(doc.querySelector('.aw-pal-badge').textContent, shortcut)
+      station.update({ expanded: false, status: 'idle', activity })
+      assert.equal(doc.querySelector('[data-action="palette"]').textContent, '指令台 ' + shortcut)
+    } finally { close() }
+  }
+})
+
 test('overview displays sourced values, seven local days, and opens the latest session directly', () => {
   const { home, station, doc, opened, close } = fixture()
   try {
     home({ phase: 'loading' })
     assert.deepEqual([...doc.querySelectorAll('.aw-readout')].map(n => n.textContent), ['—', '—', '—'])
     assert.equal(doc.querySelector('.aw-list').hidden, true)
-    home(activity)
+    home({ ...activity, sessions: sessions.map(row => ({ ...row, updatedAt: Date.now() })) })
     const draft = doc.querySelector('textarea')
     draft.focus()
-    assert.deepEqual([...doc.querySelectorAll('h1')].map(n => n.textContent), ['工作区概览'])
+    assert.deepEqual([...doc.querySelectorAll('h1')].map(n => n.textContent), ['值班手册'])
     assert.deepEqual([...doc.querySelectorAll('.aw-readout')].map(n => n.textContent), ['3', '1', '1'])
+    doc.querySelector('.aw-log-toggle').click()
     assert.equal(doc.querySelectorAll('.aw-column').length, 7)
     assert.match(doc.querySelector('.aw-column:last-child').title, /2026-11-20，1 个/)
     const firstRow = doc.querySelector('.aw-row')
-    assert.equal(firstRow.querySelector('.aw-row-time').textContent, '上次')
+    assert.match(doc.querySelector('.aw-resume').textContent, /最近更新/)
+    assert.equal(firstRow.querySelector('.aw-row-time').textContent, '刚刚')
     firstRow.click()
     assert.deepEqual(opened, ['c'])
     station.update({ expanded: false, status: 'waiting' })
@@ -104,6 +124,7 @@ test('waiting sessions lead the full list and update the live crew summary', () 
     assert.deepEqual([...doc.querySelectorAll('.aw-row-title')].map(el => el.textContent), ['晚班交接', '上午交接', '校准记录'])
     assert.equal(doc.querySelector('.aw-panel').dataset.attention, 'true')
     assert.match(doc.querySelector('.aw-speech').textContent, /1 个会话等你确认/)
+    doc.querySelector('.aw-log-toggle').click()
     assert.match(doc.querySelector('.aw-trend-title').textContent, /会话最近更新时间分布/)
 
     home({ ...activity, sessions: sessions.map(row => row.id === 'a' ? { ...row, waiting: true } : row) })

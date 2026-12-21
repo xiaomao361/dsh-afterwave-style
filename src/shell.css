@@ -157,19 +157,20 @@ body[data-dsh-afterwave-style] [data-turn-trigger] time {
   font-variant-numeric: tabular-nums;
 }
 
-/* Composer card: flat paper sheet with a 1px ink border and calm signal focus ring. */
+/* Recessed paper feed. Leave the host editor's layout and caret alone. */
 body[data-dsh-afterwave-style] [data-composer-card] {
   --dsw-radius-panel: 10px;
   box-sizing: border-box;
   border: 1px solid var(--aw-line-2);
   border-radius: var(--dsw-radius-panel);
-  background: var(--aw-paper);
-  box-shadow: var(--aw-shadow-2);
+  background-color: var(--aw-paper);
+  background-image: linear-gradient(to bottom, var(--aw-groove), transparent 5px), var(--aw-grain);
+  box-shadow: var(--aw-recess), var(--aw-shadow-1);
 }
 
 body[data-dsh-afterwave-style] [data-composer-card]:focus-within {
   border-color: var(--aw-signal);
-  box-shadow: 0 0 0 3px var(--aw-signal-soft), var(--aw-shadow-2);
+  box-shadow: var(--aw-recess), 0 0 0 3px var(--aw-signal-soft), var(--aw-shadow-1);
 }
 
 /* Conversation prose, brass-ruled code blocks, specification tables, and user bubbles. */
@@ -209,6 +210,17 @@ body[data-dsh-afterwave-style] [data-conversation-content] .user-message {
 
 body[data-dsh-afterwave-style] [data-conversation-content] [data-composer-card] button[aria-busy] {
   border-radius: 7px;
+  box-shadow: var(--aw-relief);
+}
+body[data-dsh-afterwave-style] [data-conversation-content] [data-composer-card] button[aria-busy]:enabled:active {
+  box-shadow: var(--aw-recess);
+}
+body[data-dsh-afterwave-style] :is([data-sidebar-scrollport], [data-conversation-scroll], .aw-list) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--aw-line-2) transparent;
+}
+body[data-dsh-afterwave-style] [data-sidebar-scrollport] {
+  scrollbar-color: #696861 transparent;
 }
 
 body[data-dsh-afterwave-style][data-ds-dark-theme] [data-composer-card] button[aria-busy] {

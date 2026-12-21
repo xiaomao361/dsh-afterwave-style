@@ -1,3 +1,4 @@
+import { characterCount, readDraft, draftPrefix } from './drafts.js'
 import { getPrefs } from './prefs.js'
 import { icon } from './icons.js'
 
@@ -34,19 +35,9 @@ const wrappers = [
   ['>', '引用块', '包裹为引用块', text => text.split('\n').map(line => '> ' + line).join('\n')],
   ['<>', '上下文', '包裹为上下文标签', text => '<context>\n' + text + '\n</context>'],
 ]
-const draftPrefix = 'typing.draft.'
 const lastPhrases = 'typing.phrases'
 const lastSound = 'typing.sound'
 const atomSelector = '[data-composer-chip], [data-composer-command], [data-composer-quote]'
-const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
-
-function characterCount(text) {
-  if (!text) return 0
-  if (!segmenter) return Array.from(text).length
-  let n = 0
-  for (const _ of segmenter.segment(text)) n++
-  return n
-}
 
 function readPhrases(prefs) {
   const phrases = prefs.get(lastPhrases)
@@ -56,11 +47,6 @@ function readPhrases(prefs) {
 function soundEnabled(prefs) {
   const value = prefs.get(lastSound)
   return value === true || value === 'on' // Raw v0.4 storage used on/off.
-}
-
-function readDraft(prefs, key) {
-  const draft = key && prefs.get(key)
-  return typeof draft?.text === 'string' && Number.isFinite(draft.at) ? draft : null
 }
 
 function trimDrafts(prefs) {
