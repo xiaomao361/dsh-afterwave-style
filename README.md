@@ -32,6 +32,12 @@ dsh plugin --profile desktop add dsh-afterwave-style
 
 偏好、自定义立绘、模板、便签与插件保存的草稿留在当前客户端的本地存储。安装后可直接使用内置功能。
 
+## 0.8.2 兼容说明
+
+本版适配了 DSH 0.4.0-rc.1 的会话状态和消息快照，保留旧版 `chat.legacy` 和会话状态接口。挂件跟随当前步骤的思考、输出和工具调用，后台提醒跟随宿主的会话状态服务。
+
+在 DSH 0.4 中，Markdown 按当前会话已加载的顺序导出用户消息、追加指令和助手正文，包含屏幕外已加载的消息和正在生成的正文。需要更早的记录时，请先上翻加载。图片和文件只保留占位或文件名，思考过程、工具参数、工具结果和注入的上下文不导出。宿主提供聊天接口但快照暂时为空时，不会从页面拼接对话。
+
 ## 开发与预览
 
 ```sh
@@ -40,7 +46,7 @@ npm test
 npm run preview
 ```
 
-`npm test` 先构建插件，再运行测试。`npm run preview` 生成 `dist/preview.html`，其中「沿岸观测站」有 45 条模拟会话，可离线试用筛选、分页和日志。`npm pack` 可生成包含预构建客户端的安装包。
+`npm test` 先构建插件，再运行 `tests/` 下的测试，避免重复执行 `dist/` 中旧发布副本的测试。`npm run preview` 生成 `dist/preview.html`，其中「沿岸观测站」有 45 条模拟会话，可离线试用筛选、分页和日志。`npm pack` 可生成包含预构建客户端的安装包。
 
 欢迎在 [GitHub Issues](https://github.com/xiaomao361/dsh-afterwave-style/issues) 报告问题，请附上 DSH 版本、使用的 profile 与复现步骤。
 

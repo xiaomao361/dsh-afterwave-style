@@ -192,10 +192,53 @@ test('the dashboard follows native workspace data while the active status stays 
     assert.ok(destroyed.has(receiver));
     assert.equal(current().dataset.status, 'busy');
 
+    // 0.4 publishes a fresh wrapper while keeping both order and nodes stable.
+    const turn = {turn: 2, status: 'open', steps: [{step: 1}, {step: 2, status: 'open'}]};
+    const timeline = {turnOrder: [1, 2], turns: new Map([[2, turn]])};
+    const tool = root => ({kind: 'tool-call', data: {root}});
+    const nodes = new Map([['old', tool({phase: 'start'})]]);
+    const order = ['old', 'reply', 'call'];
+    const locations = {getStep: (t, s) => t === 2 && s === 2 ? ['reply', 'call'] : []};
+    const chat = source({order, nodes, locations, timeline});
+    const useChat = select => React.useSyncExternalStore(chat.subscribe, () => select(chat.getSnapshot()));
+    const live = {phase: 'active', sessionId: 'live', running: true, sources: {useChat}};
+    await render(live);
+    assert.equal(current().dataset.status, 'busy');
+    async function publish(kind, expected, root, status = 'running') {
+      nodes.set('reply', {kind: 'assistant-step', data: {turn: 2, step: 2, status, blocks: [{kind}]}});
+      nodes.set('call', tool(root));
+      await act(() => chat.set({...chat.getSnapshot()}));
+      assert.equal(current().dataset.status, expected);
+    }
+    await publish('reasoning', 'thinking');
+    await publish('text', 'working');
+    await publish('image', 'working');
+    await publish('tool-call', 'tool');
+    await publish('text', 'tool', {phase: 'preparing'});
+    await publish('text', 'tool', {phase: 'start'}, 'settled');
+    await render({...live, pending: {kind: 'approval'}});
+    assert.equal(current().dataset.status, 'waiting');
+    await render(live);
+    await publish('text', 'busy', {kind: 'tool-result'}, 'settled');
+    await publish('text', 'busy', undefined, 'interrupted');
+    nodes.delete('reply');
+    nodes.delete('call');
+    const toolOnly = {step: 3, status: 'open', data: new Map([
+      ['assistant-step', {status: 'running', blocks: [{kind: 'tool-call'}]}],
+    ])};
+    const next = {...turn, steps: [...turn.steps, toolOnly]};
+    await act(() => chat.set({...chat.getSnapshot(), timeline: {...timeline, turns: new Map([[2, next]])}}));
+    assert.equal(current().dataset.status, 'tool');
+    const closed = {...turn, status: 'closed', end: {data: {reason: {kind: 'error'}}}};
+    await act(() => chat.set({...chat.getSnapshot(), timeline: {...timeline, turns: new Map([[2, closed]])}}));
+    await render({...live, running: false});
+    assert.equal(current().dataset.status, 'error');
+
     const prefs = getPrefs(win);
     group = {...group, items: [{...group.items[0], workspaceId: 'dock'}], archivedSessionIds: []};
     const viewing = { phase: 'active', sessionId: 'last', sources: home.sources };
     await render(viewing);
+    assert.equal(chat.listeners.size, 0);
     const visit = prefs.get('visit.workspace.dock');
     assert.equal(visit.id, 'last');
     assert.ok(visit.at > 0);
@@ -259,7 +302,7 @@ function sources() {
     statuses: source(new Map(Object.values(byId).map(row => [row.id, { running: false }]))),
   };
 }
-test('optional root service watches approval and completion after switching away, unregistering all sources on unload', async () => {
+for (const split of [false, true]) test(`${split ? '0.4' : 'legacy'} status service watches approval and completion after switching away and unregisters on unload`, async () => {
   const { window: win } = new JSDOM('', {url:'https://example.test/'});
   Object.defineProperty(win.document, 'hidden', { get: () => true });
   win.localStorage.setItem('dsh-afterwave-style.notifications', 'true');
@@ -270,7 +313,8 @@ test('optional root service watches approval and completion after switching away
     close() {}
   };
   const { catalog, workspaces, statuses } = sources();
-  const services = { sessions:{list:catalog}, workspaces:{list:workspaces}, uiSession:{sessionStatus:statuses} };
+  const services = { sessions:{list:catalog}, workspaces:{list:workspaces}, uiSession: split ? {} : {sessionStatus:statuses} };
+  if (split) services['uiSession:sessionStatus'] = statuses;
   const cleanups = [];
   const ctx = {
     get: name => services[name],

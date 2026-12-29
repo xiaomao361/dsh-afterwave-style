@@ -113,7 +113,7 @@ function mountCodeDrawer(root, codeTools, win) {
   }
 }
 
-function mountTools(seat, content, scroll, source) {
+function mountTools(seat, content, scroll, collect = () => exportMarkdown(content)) {
   const win = seat.ownerDocument.defaultView
   const root = seat.ownerDocument.createElement('span')
   root.className = 'aw-chat-tools'
@@ -121,7 +121,7 @@ function mountTools(seat, content, scroll, source) {
   const navigation = mountNavigator(root, content, scroll)
   const codeTools = attachCodeTools(scroll || content, win)
   const codeDrawer = mountCodeDrawer(root, codeTools, win)
-  const closeExport = mountExport(root, () => exportMarkdown(content, source?.()))
+  const closeExport = mountExport(root, collect)
   const onOpenCodeList = () => { if (!root.hidden) codeDrawer.open() }
   win.addEventListener('aw-open-code-list', onOpenCodeList)
   return {
@@ -144,32 +144,44 @@ export function mountChatToolsPreview(seat, content, scroll = content) {
 export function applyChatTools(ctx, React, win) {
   const live = new Set()
   let active = true
-  const selectLegacy = chat => chat?.legacy
+  // A 0.4 store is live. Rebind on paging, reorder or store replacement,
+  // and read the current blocks only when the user requests an export.
+  const selectSource = chat => chat?.legacy ?? chat
+  const sameSource = (a, b) => a === b ||
+    (Array.isArray(a?.order) && a.order === b?.order && a.nodes === b.nodes)
   const noChat = () => undefined
   function HeaderTools({ sessionId, useChat }) {
     const seat = React.useRef(null)
     const latest = React.useRef(null)
-    const legacy = useChat(selectLegacy)
-    React.useLayoutEffect(() => { latest.current = legacy }, [legacy])
+    const source = useChat(selectSource, sameSource)
+    React.useLayoutEffect(() => { latest.current = source }, [source])
     React.useLayoutEffect(() => {
       const header = seat.current.closest('[data-slot="conversation.header"]')
       const panel = header?.closest('[data-slot="main.conversation"]')
       if (!active || !panel || header.closest('[data-conversation-content]')) return
       let attached, content, visible
+      const belongs = el => el?.isConnected && panel.contains(el) && el.dataset.conversationSession === sessionId &&
+        el.dataset.conversationVariant !== 'embedded' && !el.parentElement.closest('[data-conversation-content]')
+      const isActive = el => !el.dataset.contentPhase || el.dataset.contentPhase === 'active'
+      function collect() {
+        // A pane can be reassigned before the MutationObserver runs.
+        if (!active || !seat.current?.isConnected || !belongs(content) || !isActive(content)) return ''
+        return useChat === noChat ? exportMarkdown(content) : exportMarkdown(null, latest.current)
+      }
       function refresh() {
-        const belongs = el => el?.dataset.conversationSession === sessionId && !el.parentElement.closest('[data-conversation-content]')
-        if (!content?.isConnected || !belongs(content)) {
+        if (!belongs(content)) {
           attached?.destroy()
           attached = undefined
           visible = undefined
           content = Array.from(panel.querySelectorAll('[data-conversation-content]')).find(belongs)
-          if (content) attached = mountTools(seat.current, content, undefined, () => latest.current)
+          if (content) attached = mountTools(seat.current, content, undefined, collect)
         }
-        const next = !!content && (!content.dataset.contentPhase || content.dataset.contentPhase === 'active')
+        const next = !!content && isActive(content)
         if (visible !== next) { attached?.update(next); visible = next }
       }
       const observer = new win.MutationObserver(refresh)
-      observer.observe(panel, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-conversation-session', 'data-content-phase'] })
+      observer.observe(panel, { childList: true, subtree: true, attributes: true,
+        attributeFilter: ['data-conversation-session', 'data-conversation-variant', 'data-content-phase'] })
       refresh()
       function dispose() {
         if (!live.delete(dispose)) return

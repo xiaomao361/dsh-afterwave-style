@@ -46,6 +46,45 @@ test('Markdown export reads native loaded source, including the current streamin
   assert.equal(exportMarkdown(null, { nodes: [] }), '')
 })
 
+test('0.4 exports the loaded Chat order once, skipping private blocks, hidden nodes and duplicate projections', () => {
+  const { window } = new JSDOM('<main data-conversation-content><div data-chat-flow-kind="user">DOM 片段</div></main>')
+  const content = window.document.querySelector('main')
+  const input = [{ type: 'text', text: '同一句' }]
+  const blocks = [{ kind: 'reasoning', text: '内部思考' }, { kind: 'text', text: '**原文**' },
+    { kind: 'tool-call', argsRaw: '请求参数' }, { kind: 'other', block: { text: '未知' } }]
+  const settled = { status: 'settled', turn: 1, step: 1, blocks, finalNode: { blocks } }
+  const nodes = new Map([
+    ['last', { kind: 'assistant-step', data: { status: 'running', turn: 2, step: 1, blocks: [{ kind: 'text', text: '未完' }] } }],
+    ['context', { kind: 'context', data: { content: input } }],
+    ['tool', { kind: 'tool-call', data: { root: { kind: 'tool-result', content: input } } }],
+    ['first', { kind: 'user', data: { content: [...input, { type: 'file', attachment: { name: '船.txt', path: '秘密' } }] } }],
+    ['reply', { kind: 'assistant-step', data: settled }],
+    ['tail', { kind: 'turn-tail', data: { closing: settled } }],
+    ['steer', { kind: 'steering', data: { content: input } }],
+    ['stop', { kind: 'assistant-step', data: { status: 'interrupted', turn: 1, step: 2, blocks: [{ kind: 'image', attachment: { url: '秘密' } }] } }],
+    ['hidden', { kind: 'assistant-step', visibility: 'hidden', data: settled }],
+    ['outside', { kind: 'user', data: { content: input } }],
+  ])
+  const order = ['first', 'context', 'reply', 'tool', 'steer', 'stop', 'tail', 'missing', 'hidden', 'last', 'last']
+  assert.equal(exportMarkdown(content, { nodes, order }),
+    '## 用户\n\n同一句\n\n[文件：船.txt]\n\n## 助手\n\n**原文**\n\n## 用户\n\n同一句\n\n## 助手\n\n[图片]\n\n## 助手\n\n未完')
+  assert.equal(exportMarkdown(content, { nodes, order: [] }), '')
+  assert.equal(exportMarkdown(content, { nodes, order: ['tool', 'context'] }), '')
+  window.close()
+})
+
+test('DOM fallback leaves out embedded conversations and process rows', () => {
+  const { window } = new JSDOM(`<main data-conversation-content>
+    <div data-chat-flow-kind="assistant">可见回复<div data-chat-group-part="process">过程</div>
+      <section data-conversation-content><div data-chat-flow-kind="user">另一会话</div></section>
+    </div></main>`)
+  const content = window.document.querySelector('main')
+  assert.equal(exportMarkdown(content), '## 助手\n\n可见回复')
+  content.innerHTML = '<article><div data-chat-flow-kind="tool-call">参数</div></article>'
+  assert.equal(exportMarkdown(content), '')
+  window.close()
+})
+
 test('DOM export keeps lists, tables, inline code and fenced code without host actions', () => {
   const { window } = new JSDOM('<main data-conversation-content><article><p class="user-message">检查</p><h3>结果</h3><ol start="2"><li>有 <code>x</code></li><li>第二项</li></ol><table><tr><th>项目</th><th>值</th></tr><tr><td>正文</td><td>a|b</td></tr></table><pre><button>复制</button><code class="language-js">x = "```";\n\n\nnext()\n</code></pre><div class="aw-junk">噪声</div><div aria-hidden="true">装饰</div></article></main>')
   const markdown = exportMarkdown(window.document.querySelector('main'))
@@ -142,7 +181,7 @@ test('rail stays outside the chat column, has accurate user-message targets and 
   window.close()
 })
 
-test('DSH header slot exports only its session, follows a replaced content pane and cleans portals on disable', async () => {
+async function withHeader(run) {
   const { window } = new JSDOM('<main data-slot="main.conversation"><div data-slot="conversation.header"><div id="seat"></div></div><div data-conversation-content data-conversation-session="another"></div></main>')
   const original = new Map(['window', 'document', 'IS_REACT_ACT_ENVIRONMENT'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
   Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true })
@@ -160,30 +199,18 @@ test('DSH header slot exports only its session, follows a replaced content pane 
   }
   try {
     applyChatTools(ctx, React, window)
-    const native = { legacy: { nodes: [{ kind: 'user', content: [{ type: 'text', text: '当前会话原文' }] }] } }
-    await act(() => root.render(React.createElement(Utility, { sessionId: 'mine', useChat: select => select(native) })))
-    assert.equal(doc.querySelector('.aw-export'), null)
     const section = doc.createElement('section')
     section.dataset.conversationContent = ''
     section.dataset.conversationSession = 'mine'
     section.dataset.contentPhase = 'active'
     section.innerHTML = '<div data-conversation-scroll><div data-chat-flow><div data-chat-flow-kind="user">兜底正文</div></div></div>'
-    main.append(section)
-    await Promise.resolve()
-    assert.equal(doc.querySelectorAll('.aw-export').length, 1)
-    doc.querySelector('.aw-export-trigger').click()
-    doc.querySelector('[data-action=copy]').click()
-    await Promise.resolve()
-    assert.equal(copied, '## 用户\n\n当前会话原文')
-    section.dataset.contentPhase = 'hero'
-    await Promise.resolve()
-    assert.equal(doc.querySelector('.aw-chat-tools').hidden, true)
-    section.remove()
-    await Promise.resolve()
-    assert.equal(doc.querySelector('.aw-export, nav'), null)
-    main.append(section)
-    await Promise.resolve()
-    assert.equal(doc.querySelectorAll('.aw-export').length, 1)
+    const copy = () => {
+      copied = undefined
+      doc.querySelector('.aw-export-trigger').click()
+      doc.querySelector('[data-action=copy]').click()
+      return copied
+    }
+    await run({ doc, main, root, Utility, section, copy })
     stop()
     assert.equal(doc.querySelector('.aw-export, nav'), null)
   } finally {
@@ -194,4 +221,67 @@ test('DSH header slot exports only its session, follows a replaced content pane 
     }
     window.close()
   }
-})
+}
+
+test('DSH header slot exports only its session, follows a replaced content pane and cleans portals on disable', () =>
+  withHeader(async ({ doc, main, root, Utility, section, copy }) => {
+    const native = { legacy: { nodes: [{ kind: 'user', content: [{ type: 'text', text: '当前会话原文' }] }] } }
+    await act(() => root.render(React.createElement(Utility, { sessionId: 'mine', useChat: select => select(native) })))
+    assert.equal(doc.querySelector('.aw-export'), null)
+    main.append(section)
+    await Promise.resolve()
+    assert.equal(doc.querySelectorAll('.aw-export').length, 1)
+    assert.equal(copy(), '## 用户\n\n当前会话原文')
+    section.dataset.contentPhase = 'hero'
+    await Promise.resolve()
+    assert.equal(doc.querySelector('.aw-chat-tools').hidden, true)
+    section.remove()
+    await Promise.resolve()
+    assert.equal(doc.querySelector('.aw-export, nav'), null)
+    main.append(section)
+    await Promise.resolve()
+    assert.equal(doc.querySelectorAll('.aw-export').length, 1)
+  }))
+
+test('0.4 header follows live blocks, paging and store changes without crossing session boundaries', () =>
+  withHeader(async ({ main, root, Utility, section, copy }) => {
+    main.append(section)
+    const rows = new Map()
+    const nodes = { get: key => rows.get(key) }
+    let snapshot = { order: [], nodes }
+    const listeners = new Set()
+    const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn) }
+    function useChat(select, equal = Object.is) {
+      let last = select(snapshot)
+      return React.useSyncExternalStore(subscribe, () => {
+        const next = select(snapshot)
+        if (!equal(last, next)) last = next
+        return last
+      })
+    }
+    const publish = async change => act(() => {
+      snapshot = { ...snapshot, ...change }
+      for (const listener of listeners) listener()
+    })
+    await act(() => root.render(React.createElement(Utility, { sessionId: 'mine', useChat })))
+    assert.equal(copy(), undefined)
+    const answer = text => ({ kind: 'assistant-step', data: { status: 'running', blocks: [{ kind: 'text', text }] } })
+    rows.set('answer', answer('第一段'))
+    await publish({ order: ['answer'] })
+    assert.equal(copy(), '## 助手\n\n第一段')
+    rows.set('answer', answer('第一段续写'))
+    await publish({})
+    assert.equal(copy(), '## 助手\n\n第一段续写')
+    rows.set('old', { kind: 'user', data: { content: [{ type: 'text', text: '上翻加载' }] } })
+    await publish({ order: ['old', 'answer'] })
+    assert.equal(copy(), '## 用户\n\n上翻加载\n\n## 助手\n\n第一段续写')
+    await publish({ nodes: new Map([['answer', answer('重建')]]) })
+    assert.equal(copy(), '## 助手\n\n重建')
+    section.dataset.conversationSession = 'other'
+    assert.equal(copy(), undefined)
+    await act(() => root.render(React.createElement(Utility, { sessionId: 'other', useChat: select => select(undefined) })))
+    assert.equal(listeners.size, 0)
+    assert.equal(copy(), undefined)
+    await act(() => root.render(React.createElement(Utility, { sessionId: 'other' })))
+    assert.equal(copy(), '## 用户\n\n兜底正文')
+  }))

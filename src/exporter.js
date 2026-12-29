@@ -1,3 +1,5 @@
+import { processSelector } from './chat-dom.js'
+
 const emptyMessage = '当前没有可导出的对话内容'
 const blockTags = new Set(['ARTICLE', 'DIV', 'SECTION', 'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'PRE', 'UL', 'OL', 'TABLE', 'BLOCKQUOTE', 'HR'])
 
@@ -63,11 +65,13 @@ function toMarkdown(node) {
 }
 
 function renderedMarkdown(element) {
+  if (element.closest(processSelector) || element.matches('[data-conversation-content]')) return ''
   const clone = element.cloneNode(true)
   const excluded = 'button, svg, script, style, [hidden], [aria-hidden="true"], [role="toolbar"], [role="button"]'
   if (clone.matches(excluded) || Array.from(clone.classList).some(cls => cls.startsWith('aw-'))) return ''
-  for (const child of clone.querySelectorAll(excluded + ', [class]')) {
-    if (child.matches(excluded) || Array.from(child.classList).some(cls => cls.startsWith('aw-'))) child.remove()
+  const nested = excluded + ', [data-conversation-content], [data-chat-flow-kind], ' + processSelector
+  for (const child of clone.querySelectorAll(nested + ', [class]')) {
+    if (child.matches(nested) || Array.from(child.classList).some(cls => cls.startsWith('aw-'))) child.remove()
   }
   return toMarkdown(clone).trim()
 }
@@ -76,13 +80,13 @@ function renderedRows(content) {
   const rows = []
   const nodes = content.querySelectorAll('[data-chat-flow-kind="user"], [data-chat-flow-kind="steering"], [data-chat-flow-kind="assistant"]')
   for (const node of nodes) {
-    if (node.closest('[hidden], [aria-hidden="true"]') || node.dataset.chatGroupPart === 'process') continue
+    if (node.closest('[hidden], [aria-hidden="true"]')) continue
     if (node.closest('[data-conversation-content]') !== content.closest('[data-conversation-content]')) continue
     rows.push({ role: node.dataset.chatFlowKind === 'assistant' ? '助手' : '用户', text: renderedMarkdown(node) })
   }
-  if (nodes.length) return rows
+  if (content.querySelector('[data-chat-flow-kind]')) return rows
   const article = content.matches('article') ? content : content.querySelector('article')
-  if (!article) return rows
+  if (!article || article.closest('[data-conversation-content]') !== content.closest('[data-conversation-content]')) return rows
   for (const element of article.children) {
     const text = renderedMarkdown(element)
     if (!text) continue
@@ -103,9 +107,19 @@ function messageText(blocks) {
   }).filter(Boolean).join('\n\n')
 }
 
-export function exportMarkdown(content, legacy) {
+export function exportMarkdown(content, source) {
   let rows = []
-  if (Array.isArray(legacy?.nodes)) {
+  if (Array.isArray(source?.order) && typeof source.nodes?.get === 'function') {
+    // order covers the loaded window, including unmounted rows. Only the
+    // step owns its answer: finalNode and turn-tail.closing repeat it.
+    for (const key of new Set(source.order)) {
+      const node = source.nodes.get(key)
+      if (!node || node.visibility === 'hidden') continue
+      if (node.kind === 'user' || node.kind === 'steering') rows.push({ role: '用户', text: messageText(node.data.content) })
+      else if (node.kind === 'assistant-step') rows.push({ role: '助手', text: messageText(node.data.blocks) })
+    }
+  } else if (Array.isArray(source?.nodes)) {
+    const legacy = source
     for (const node of legacy.nodes) {
       if (node.kind === 'user' || node.kind === 'steering') rows.push({ role: '用户', text: messageText(node.content) })
       else if (node.kind === 'assistant') rows.push({ role: '助手', text: messageText(node.blocks) })
@@ -114,7 +128,7 @@ export function exportMarkdown(content, legacy) {
     if (partial && !legacy.nodes.some(n => n.kind === 'assistant' && n.turn === partial.turn && n.step === partial.step)) {
       rows.push({ role: '助手', text: messageText(partial.blocks) })
     }
-  } else if (content) rows = renderedRows(content)
+  } else if (source == null && content) rows = renderedRows(content)
   return rows.filter(row => row.text.trim()).map(row => '## ' + row.role + '\n\n' + row.text).join('\n\n')
 }
 

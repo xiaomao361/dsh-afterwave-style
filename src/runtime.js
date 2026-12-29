@@ -9,14 +9,39 @@ const UTILITIES = 'conversation.session.header.utilities';
 const CONTENT = '[data-conversation-content]';
 const BRAND = '[data-slot="conversation.hero.brand.mark"]';
 
-function selectActivity(chat) {
-  const live = chat?.legacy;
-  if (live?.runningCalls?.length) return 'tool';
-  const kind = live?.partial?.blocks?.at(-1)?.kind;
+function blockActivity(blocks) {
+  const kind = blocks?.at(-1)?.kind;
   if (kind === 'reasoning') return 'thinking';
   if (kind === 'tool-call') return 'tool';
   if (kind === 'text' || kind === 'image') return 'working';
   return 'busy';
+}
+
+function runningTool(call) {
+  return call?.phase === 'preparing' || call?.phase === 'start' || call?.subCalls?.some(runningTool);
+}
+
+function selectActivity(chat) {
+  const live = chat?.legacy;
+  if (live) return live.runningCalls?.length ? 'tool' : blockActivity(live.partial?.blocks);
+
+  // The live node store and order can both keep their identity across chunks.
+  // Select the activity itself on every Chat publication, scoped to the last step.
+  const turnId = chat?.timeline?.turnOrder?.at(-1);
+  const turn = chat?.timeline?.turns?.get(turnId);
+  const step = turn?.steps?.at(-1);
+  if (!turn || turn.end || turn.status === 'closed' || step?.end || step?.status === 'closed') return 'busy';
+  const keys = step ? chat.locations?.getStep?.(turnId, step.step) : chat.locations?.getTurn?.(turnId);
+  let assistant;
+  for (const key of keys ?? []) {
+    const node = chat.nodes.get(key);
+    if (!node || node.visibility === 'hidden') continue;
+    if (node.kind === 'tool-call' && runningTool(node.data.root)) return 'tool';
+    if (node.kind === 'assistant-step') assistant = node.data;
+  }
+  // A tool-only stream may have step data before Chat creates a visible row.
+  assistant ??= step?.data?.get('assistant-step');
+  return assistant?.status === 'running' ? blockActivity(assistant.blocks) : 'busy';
 }
 
 function selectFailedEnding(chat) {
@@ -331,8 +356,15 @@ export function applyRuntime(ctx, React, win, stationFactory, config = {}) {
   }
 
   ctx.inject?.(['uiSession', 'sessions', 'workspaces'], scope => {
-    scope.effect(() => alerts.subscribe(scope.get('sessions').list,
-      scope.get('workspaces').list, scope.get('uiSession').sessionStatus));
+    const ui = scope.get('uiSession');
+    const listen = (owner, statuses) => owner.effect(() =>
+      alerts.subscribe(scope.get('sessions').list, scope.get('workspaces').list, statuses));
+    // Older hosts own this property directly. In 0.4 the proxy requires
+    // a separate injection, whose lifetime also owns the subscriptions.
+    if ('sessionStatus' in ui) listen(scope, ui.sessionStatus);
+    else scope.inject(['uiSession:sessionStatus'], owner => {
+      listen(owner, owner.get('uiSession:sessionStatus'));
+    });
   });
   ctx.slots.inject(FRAME, () => ctx.slots.register({ name: FRAME, id: 'afterwave-home' }, Frame));
   ctx.slots.inject(UTILITIES, () => ctx.slots.register({ name: UTILITIES, id: 'afterwave-signal' }, Utility));

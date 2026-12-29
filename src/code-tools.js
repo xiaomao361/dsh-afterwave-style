@@ -1,3 +1,5 @@
+import { processSelector } from './chat-dom.js'
+
 const COLLAPSE_THRESHOLD = 25
 
 function detectLang(codeEl) {
@@ -8,7 +10,13 @@ function detectLang(codeEl) {
 
 export function listCodeBlocks(root) {
   if (!root) return []
-  return [...root.querySelectorAll('pre > code')].map((code, index) => {
+  const scope = root.closest('[data-conversation-content]')
+  return [...root.querySelectorAll('pre > code')].filter(code => {
+    if (code.closest('[data-conversation-content]') !== scope) return false
+    if (code.closest(processSelector)) return false
+    const row = code.closest('[data-chat-flow-kind]')
+    return !row || ['assistant-step', 'assistant', 'user', 'steering'].includes(row.dataset.chatFlowKind)
+  }).map((code, index) => {
     const text = code.textContent || ''
     const lines = text.replace(/\n$/, '').split('\n')
     const first = (lines.find(l => l.trim()) || '').trim().slice(0, 60)

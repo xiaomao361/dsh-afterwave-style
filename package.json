@@ -1,6 +1,6 @@
 {
   "name": "dsh-afterwave-style",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "四号船坞是 DeepSeek Harness 的干船坞主题，提供工作区值班手册、交班留言、会话状态挂件、草稿恢复与 Markdown 导出。",
   "type": "module",
   "license": "CC0-1.0",
@@ -47,7 +47,7 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "npm run build && node --test",
+    "test": "npm run build && cd tests && node --test",
     "prepare": "npm run build",
     "preview": "node scripts/preview.mjs"
   },

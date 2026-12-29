@@ -148,6 +148,8 @@ test('watch changes by time and attention, without hiding a waiting session behi
 })
 
 test('logbook restores its disclosure, matches weekdays to the rolling window and separates local and global tokens', t => {
+  // The fallback Token series ends at local today, independent of the supplied session days.
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 21, 12) })
   const { prefs, get, home, station } = fixture(t)
   const days = Array.from({ length: 7 }, (_, i) => ({ date: '2026-12-' + (15 + i), count: i === 6 ? 2 : 0 }))
   prefs.set('token.stats', { days: { '2026-12-21': 888 }, total: 888 })
@@ -159,6 +161,7 @@ test('logbook restores its disclosure, matches weekdays to the rolling window an
   assert.equal(get('.aw-heat-axis span:last-child').textContent, '一')
   assert.doesNotMatch(get('.aw-column:last-child').title, /888/)
   get('.aw-trend-mode:last-child').click()
+  assert.match(get('.aw-column:last-child').title, /^2026-12-21/)
   assert.match(get('.aw-column:last-child').title, /888/)
   station.update({ expanded: false })
   home({ days })

@@ -158,6 +158,23 @@ test('code tools fold long code blocks (>=25 lines) and list all blocks cleanly'
   } finally { window.close() }
 })
 
+test('code list excludes reasoning, tool data and embedded sessions in the 0.4 flow', () => {
+  const { window } = new JSDOM(`<main data-conversation-content>
+    <div data-chat-flow-kind="assistant-step">
+      <section data-variant="think"><pre><code>思考</code></pre></section>
+      <pre><code>正文</code></pre>
+    </div>
+    <div data-chat-flow-kind="assistant-step" data-chat-group-part="reasoning"><pre><code>过程</code></pre></div>
+    <div data-chat-flow-kind="tool-call"><pre><code>参数</code></pre></div>
+    <div data-chat-flow-kind="context"><pre><code>上下文</code></pre></div>
+    <div data-conversation-content><pre><code>其他会话</code></pre></div>
+  </main>`)
+  const tools = attachCodeTools(window.document.querySelector('main'), window)
+  assert.deepEqual(tools.list().map(block => block.text), ['正文'])
+  tools.destroy()
+  window.close()
+})
+
 test('parseTokenCount and formatTokens handle K/M/plain token readings accurately', () => {
   assert.equal(parseTokenCount('429K tok · 缓存命中 97%'), 429000)
   assert.equal(parseTokenCount('1.7M tok'), 1700000)
